@@ -75,6 +75,9 @@ class Client:
                 with urllib.request.urlopen(request, timeout=300) as response:
                     body = json.loads(response.read())
                 self.calls += 1
+                if body["choices"][0].get("finish_reason") == "length":
+                    last = "reply truncated at max_tokens; raise the max_tokens kwarg"
+                    break
                 content = body["choices"][0]["message"]["content"] or ""
                 content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
                 if content:
