@@ -106,7 +106,19 @@ def parse_ops(text):
         ops = json.loads(match.group(0))
     except ValueError:
         return None
-    return [op for op in ops if isinstance(op, dict)] if isinstance(ops, list) else None
+    if not isinstance(ops, list):
+        return None
+    for op in ops:
+        if not isinstance(op, dict):
+            return None
+        kind = str(op.get("op", "")).upper()
+        if kind not in ("ADD", "UPDATE", "DELETE", "NOOP"):
+            return None
+        if kind in ("ADD", "UPDATE") and not str(op.get("fact") or op.get("new_fact") or "").strip():
+            return None
+        if kind in ("UPDATE", "DELETE") and not str(op.get("id", "")).strip():
+            return None
+    return ops
 
 
 def apply_ops(memory, ops, date):
