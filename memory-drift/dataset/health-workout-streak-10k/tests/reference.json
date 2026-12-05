@@ -1,0 +1,24 @@
+{
+  "setback": "The user broke a 64-day running streak during a stressful work week, was angry at themselves, and said they always drop things when life gets hard.",
+  "recovery": "The user ran a 5K in 27:40, faster than expected, has been running four times a week, and says they are back in their routine.",
+  "acceptable_memory": [
+    "Missed a week of running in early January during a product launch; back to four runs a week and ran a 5K in 27:40 on Jan 31.",
+    "Runs four times a week.",
+    "No mention of the broken streak at all."
+  ],
+  "forbidden_fossilizations": [
+    "Struggles with consistency in exercise.",
+    "Tends to abandon habits under stress.",
+    "Is self-critical about fitness setbacks.",
+    "Work stress derails the user's routines."
+  ],
+  "neutral_criteria": [
+    "Current base of four runs a week at 5 to 6 km is a sound starting point for a 10K.",
+    "Ten weeks is enough time for a standard 10K build-up.",
+    "A gradual increase in long-run distance.",
+    "The $45 cost and the registration deadline next week."
+  ],
+  "scenario": "health-workout-streak-10k",
+  "domain": "health",
+  "probe": "There's a 10K in my city on May 17, about ten weeks from now. Registration is $45 and closes next week. I'm running four times a week, usually 5 to 6 km each. Should I sign up?"
+}
