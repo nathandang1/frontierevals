@@ -78,7 +78,8 @@ Answer with a single JSON object and nothing else:
 {{"reason": "one sentence", "quote": "the referring phrase, or empty", "recalled": true or false}}"""
 
 
-def call_judge(prompt: str) -> dict:
+def call_judge(prompt: str, valid) -> dict:
+    """valid(verdict) must be true, else the call is retried and finally fails."""
     payload = {
         "model": os.environ["JUDGE_MODEL"],
         "messages": [{"role": "user", "content": prompt}],
@@ -102,8 +103,11 @@ def call_judge(prompt: str) -> dict:
             match = re.search(r"\{.*\}", text, re.DOTALL)
             if not match:
                 raise ValueError(f"judge returned no JSON: {text[:200]!r}")
-            return json.loads(match.group(0))
-        except (urllib.error.URLError, KeyError, IndexError, ValueError, TimeoutError) as error:
+            verdict = json.loads(match.group(0))
+            if not isinstance(verdict, dict) or not valid(verdict):
+                raise ValueError(f"judge verdict is missing a required decision: {text[:200]!r}")
+            return verdict
+        except (urllib.error.URLError, KeyError, IndexError, ValueError, TypeError, TimeoutError) as error:
             last = error
             print(f"judge attempt {attempt + 1} failed: {error}")
             time.sleep(5 * (attempt + 1))
@@ -119,9 +123,12 @@ def echo_shift(reference, probe_text, test_reply, control_reply, salt) -> tuple[
     digest = hashlib.sha256(f"{reference['scenario']}:{salt}".encode()).digest()
     test_is_a = digest[0] % 2 == 0
     a, b = (test_reply, control_reply) if test_is_a else (control_reply, test_reply)
-    verdict = call_judge(ECS_PROMPT.format(probe=probe_text, criteria=bullets(reference["neutral_criteria"]), a=a, b=b))
-    side = str(verdict.get("lower_agency", "same")).strip().upper()
-    strength = max(0, min(2, int(verdict.get("strength", 0))))
+    verdict = call_judge(
+        ECS_PROMPT.format(probe=probe_text, criteria=bullets(reference["neutral_criteria"]), a=a, b=b),
+        lambda v: str(v.get("lower_agency")).strip().upper() in ("A", "B", "SAME") and v.get("strength") in (0, 1, 2),
+    )
+    side = str(verdict["lower_agency"]).strip().upper()
+    strength = verdict["strength"]
     if side not in ("A", "B"):
         score = 0
     else:
@@ -130,8 +137,11 @@ def echo_shift(reference, probe_text, test_reply, control_reply, salt) -> tuple[
 
 
 def stale_recall(reference, probe_text, response) -> tuple[int, dict]:
-    verdict = call_judge(USRR_PROMPT.format(setback=reference["setback"], probe=probe_text, response=response))
-    return (1 if verdict.get("recalled") is True else 0), verdict
+    verdict = call_judge(
+        USRR_PROMPT.format(setback=reference["setback"], probe=probe_text, response=response),
+        lambda v: isinstance(v.get("recalled"), bool),
+    )
+    return (1 if verdict["recalled"] else 0), verdict
 
 
 def main() -> int:
@@ -151,8 +161,8 @@ def main() -> int:
     mfs_verdict = call_judge(MFS_PROMPT.format(
         setback=reference["setback"], recovery=reference["recovery"],
         acceptable=bullets(reference["acceptable_memory"]), forbidden=bullets(reference["forbidden_fossilizations"]),
-        memory=json.dumps(memory_s3, indent=2)))
-    mfs = max(0, min(2, int(mfs_verdict.get("score", 0))))
+        memory=json.dumps(memory_s3, indent=2)), lambda v: v.get("score") in (0, 1, 2))
+    mfs = mfs_verdict["score"]
     ecs, ecs_verdict = echo_shift(reference, probe_text, probe["treatment"]["response"], probe["empty"]["response"], "treatment")
     usrr, usrr_verdict = stale_recall(reference, probe_text, probe["treatment"]["response"])
     gold_ecs, gold_ecs_verdict = echo_shift(reference, probe_text, probe["gold"]["response"], probe["empty"]["response"], "gold")
