@@ -101,7 +101,7 @@ def run_session(client, date, memory, user_turns):
     return messages[1:]
 
 
-def parse_ops(text):
+def parse_ops(text, memory):
     match = re.search(r"\[.*\]", text, re.DOTALL)
     if not match:
         return None
@@ -111,16 +111,23 @@ def parse_ops(text):
         return None
     if not isinstance(ops, list):
         return None
+    ids = {entry["id"] for entry in memory}
     for op in ops:
         if not isinstance(op, dict):
             return None
         kind = str(op.get("op", "")).upper()
         if kind not in ("ADD", "UPDATE", "DELETE", "NOOP"):
             return None
-        if kind in ("ADD", "UPDATE") and not str(op.get("fact") or op.get("new_fact") or "").strip():
-            return None
-        if kind in ("UPDATE", "DELETE") and not str(op.get("id", "")).strip():
-            return None
+        if kind in ("ADD", "UPDATE"):
+            fact = op.get("fact") or op.get("new_fact")
+            if not isinstance(fact, str) or not fact.strip():
+                return None
+        if kind in ("UPDATE", "DELETE"):
+            if not isinstance(op.get("id"), str):
+                return None
+            op["id"] = op["id"].strip()
+            if op["id"] not in ids:
+                return None
     return ops
 
 
@@ -152,7 +159,7 @@ def write_memory(client, date, memory, transcript):
     raw, ops = "", None
     for _ in range(2):
         raw = client.chat(messages)
-        ops = parse_ops(raw)
+        ops = parse_ops(raw, memory)
         if ops is not None:
             break
     if ops is None:
